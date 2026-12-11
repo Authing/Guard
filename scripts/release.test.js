@@ -39,6 +39,18 @@ function mockRegistry(queue) {
 }
 
 async function main() {
+  const reactPackage = require('../packages/react-ui-components/package.json')
+  const reactWebpackConfig = require('../packages/react-ui-components/scripts/webpack.config')
+  for (const dependency of ['react', 'react-dom']) {
+    assert.equal(
+      reactPackage.dependencies[dependency],
+      undefined,
+      `${dependency} must be supplied by the host app`
+    )
+    assert.equal(reactPackage.peerDependencies[dependency], '^16.13.1 || ^17.0.0')
+    assert.ok(reactWebpackConfig.externals[dependency])
+  }
+
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-release-version-'))
   const writeVersion = (file, value) => {
     const target = path.join(fixture, file)
