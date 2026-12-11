@@ -49,7 +49,13 @@ module.exports = {
     extensions: ['.tsx', '.ts', '.js', '.json']
   },
   externals: {
-    react: 'react'
+    react: 'react',
+    'react-dom': {
+      commonjs: 'react-dom',
+      commonjs2: 'react-dom',
+      amd: 'react-dom',
+      root: 'ReactDOM'
+    }
   },
   module: {
     rules: [
