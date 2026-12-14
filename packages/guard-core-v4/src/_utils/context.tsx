@@ -299,8 +299,12 @@ export const useRobotVerify = () => {
 export const useCaptchaCheck = (
   sence: 'login' | 'register' | 'forget-password'
 ) => {
-  const { loginSmsConfig, registerSmsConfig, forgetPasswordSmsConfig } =
-    useGuardPublicConfig()
+  const {
+    loginSmsConfig,
+    registerSmsConfig,
+    forgetPasswordSmsConfig,
+    enableUserExistenceCheckCaptcha
+  } = useGuardPublicConfig()
   let openCaptchaCheck = false
   switch (sence) {
     case 'login':
@@ -313,5 +317,5 @@ export const useCaptchaCheck = (
       openCaptchaCheck = forgetPasswordSmsConfig?.robot?.switch === 'ON'
       break
   }
-  return openCaptchaCheck
+  return openCaptchaCheck && !enableUserExistenceCheckCaptcha
 }

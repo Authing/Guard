@@ -1,3 +1,5 @@
+import { useCaptchaRequest } from '../_utils/useCaptchaRequest'
+import { needsSendCodeCaptcha } from './captchaPolicy'
 import { message } from 'shim-antd'
 
 import { React } from 'shim-react'
@@ -16,7 +18,11 @@ import { getGuardHttp } from '../_utils/guardHttp'
 
 import { EmailScene } from '../Type'
 
-import { useGuardEvents } from '../_utils/context'
+import {
+  useGuardEvents,
+  useGuardFinallyConfig,
+  useGuardPublicConfig
+} from '../_utils/context'
 
 import { useGuardAuthClient } from '../Guard/authClient'
 
@@ -27,12 +33,28 @@ export interface SendCodeByEmailProps extends InputProps {
   fieldName?: string
   autoSubmit?: boolean //验证码输入完毕是否自动提交
   scene: EmailScene
+  onSendCodeSuccess?: (account: string) => void
 }
 
 export const SendCodeByEmail: React.FC<SendCodeByEmailProps> = props => {
-  const { scene, data, form, onSendCodeBefore, fieldName, ...remainProps } =
-    props
+  const {
+    scene,
+    data,
+    form,
+    onSendCodeBefore,
+    fieldName,
+    onSendCodeSuccess,
+    ...remainProps
+  } = props
   const { t } = useTranslation()
+  const publicConfig = useGuardPublicConfig()
+  const config = useGuardFinallyConfig()
+  const captchaRequired = needsSendCodeCaptcha(publicConfig, 'email', scene)
+  const { runWithCaptcha, captchaField } = useCaptchaRequest(
+    captchaRequired &&
+      Boolean(config.autoRegister) &&
+      scene === EmailScene.LOGIN_VERIFY_CODE
+  )
   const events = useGuardEvents()
   const authClient = useGuardAuthClient()
   const { post } = getGuardHttp()
@@ -58,14 +80,13 @@ export const SendCodeByEmail: React.FC<SendCodeByEmailProps> = props => {
       }
     }
     try {
+      const request = (captchaCode?: string) =>
+        post('/api/v2/email/send', { email, scene, captchaCode })
       const {
         code,
         message: tips,
         apiCode
-      } = await post('/api/v2/email/send', {
-        email,
-        scene
-      })
+      } = await (captchaRequired ? runWithCaptcha(request) : request())
       if (apiCode === 2080) {
         // 一分钟只能发一次邮箱验证码的提示信息，特殊处理
         message.error(tips)
@@ -106,26 +127,32 @@ export const SendCodeByEmail: React.FC<SendCodeByEmailProps> = props => {
   }
 
   return (
-    <SendCode
-      beforeSend={() => {
-        return onSendCodeBefore()
-          .then(async (b: any) => {
-            let email = form ? form.getFieldValue(fieldName || 'email') : data
-            const { status, error } = await sendEmail(email)
-            if (status) {
-              events?.onEmailSend?.(authClient, scene)
-            } else {
-              events?.onEmailSendError?.(error, authClient, scene)
-            }
-            return status
-          })
-          .catch((e: any) => {
-            events?.onEmailSendError?.(e, authClient, scene)
-            return false
-          })
-      }}
-      form={form}
-      {...remainProps}
-    />
+    <>
+      {captchaField}
+      <SendCode
+        beforeSend={() => {
+          return onSendCodeBefore()
+            .then(async () => {
+              const email = form
+                ? form.getFieldValue(fieldName || 'email')
+                : data
+              const { status, error } = await sendEmail(email)
+              if (status) {
+                onSendCodeSuccess?.(email)
+                events?.onEmailSend?.(authClient, scene)
+              } else {
+                events?.onEmailSendError?.(error, authClient, scene)
+              }
+              return status
+            })
+            .catch((e: any) => {
+              events?.onEmailSendError?.(e, authClient, scene)
+              return false
+            })
+        }}
+        form={form}
+        {...remainProps}
+      />
+    </>
   )
 }

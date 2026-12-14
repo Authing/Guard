@@ -473,6 +473,9 @@ export interface ApplicationConfig {
       switch: 'OFF' | 'ON' | 'CONDON' //ON,COND_ON
     }
   }
+  registerEmailConfig?: ApplicationConfig['registerSmsConfig']
+  loginEmailConfig?: ApplicationConfig['loginSmsConfig']
+  forgetPasswordEmailConfig?: ApplicationConfig['forgetPasswordSmsConfig']
 
   /** 特殊浏览器匹配字符串 */
   specialBrowserSymbols?: string[]
@@ -487,9 +490,10 @@ export interface ApplicationConfig {
   }
   noticePwdCustomLogo?: string
 
-  /**
-   * 开启延迟校验用户是否存在功能
-   */
+  /** 手机号和邮箱存在性查询是否需要图形验证码 */
+  enableUserExistenceCheckCaptcha?: boolean
+
+  /** 开启延迟校验用户是否存在功能 */
   closeCheckSendUser?: boolean
 
   resetPwdLinkCustomLogo?: string

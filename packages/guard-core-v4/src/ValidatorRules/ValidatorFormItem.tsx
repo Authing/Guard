@@ -1,10 +1,9 @@
+import { useFindUser } from './useFindUser'
 import { Form, message } from 'shim-antd'
 
 import { React } from 'shim-react'
 
 import { fieldRequiredRule, VALIDATE_PATTERN } from '../_utils'
-
-import { useGuardHttp } from '../_utils/guardHttp'
 
 import { useTranslation } from 'react-i18next'
 
@@ -18,6 +17,7 @@ import { phone } from 'phone'
 
 import { useCheckRepeat } from './useCheckRepeat'
 import { ValidateStatus } from '../Login/interface'
+import { HttpStatusCode } from '../_utils/http'
 
 const { useMemo, useState } = React
 
@@ -25,6 +25,8 @@ const ValidatorFormItem: React.FC<ValidatorFormItemMetaProps> = props => {
   const {
     checkRepeat = false,
     checkExist = false,
+    isExistenceVerified,
+    isUserCheckVerified,
     method,
     name,
     required,
@@ -33,7 +35,10 @@ const ValidatorFormItem: React.FC<ValidatorFormItemMetaProps> = props => {
     ...formItemProps
   } = props
   const publicConfig = useGuardPublicConfig()
-  const { get } = useGuardHttp()
+  const { findUser, captchaField } = useFindUser(
+    required !== false && (checkExist || checkRepeat),
+    method
+  )
   const { t } = useTranslation()
   const [validateStatus, setValidateStatus] = useState<ValidateStatus>()
 
@@ -55,6 +60,7 @@ const ValidatorFormItem: React.FC<ValidatorFormItemMetaProps> = props => {
         formatErrorMessage: t('common.emailFormatError'),
         checkExistErrorMessage: t('common.noFindEmail'),
         delayFindErrorMessage: t('common.emailorcodeError'),
+        requestErrorMessage: t('common.fetchError'),
         pattern: VALIDATE_PATTERN.email
       }
     else if (method === 'username') {
@@ -64,6 +70,7 @@ const ValidatorFormItem: React.FC<ValidatorFormItemMetaProps> = props => {
         checkExistErrorMessage: t('common.noFindUsername'),
         formatErrorMessage: t('common.usernameFormatError'),
         delayFindErrorMessage: t('common.usernameError'),
+        requestErrorMessage: t('common.fetchError'),
         pattern: VALIDATE_PATTERN.username
       }
     } else if (method === 'phone') {
@@ -73,6 +80,7 @@ const ValidatorFormItem: React.FC<ValidatorFormItemMetaProps> = props => {
         checkExistErrorMessage: t('common.noFindPhone'),
         formatErrorMessage: t('common.phoneFormateError'),
         delayFindErrorMessage: t('common.phoneorcodeError'),
+        requestErrorMessage: t('common.fetchError'),
         pattern:
           !isCheckPattern && publicConfig.internationalSmsConfig?.enabled
             ? /^[0-9]*$/
@@ -86,6 +94,7 @@ const ValidatorFormItem: React.FC<ValidatorFormItemMetaProps> = props => {
       checkRepeatErrorMessage: t('common.checkCustomName'),
       checkExistErrorMessage: t('common.noFindUsername'),
       formatErrorMessage: t('common.customNameFormatError'),
+      requestErrorMessage: t('common.fetchError'),
       pattern: VALIDATE_PATTERN.username
     }
   }, [
@@ -101,12 +110,22 @@ const ValidatorFormItem: React.FC<ValidatorFormItemMetaProps> = props => {
     resolve: (value: unknown) => void,
     reject: (reason?: any) => void
   ) => {
-    get<boolean>('/api/v2/users/find', {
-      userPoolId: publicConfig?.userPoolId,
-      key: value,
-      type: method
-    })
-      .then(({ data }) => {
+    if (
+      isUserCheckVerified?.(value) ||
+      (checkExist && !checkRepeat && isExistenceVerified?.(value))
+    ) {
+      resolve(true)
+      return
+    }
+    findUser(value, method)
+      .then(({ code, statusCode, message: errorMessage, data }) => {
+        const responseCode = statusCode ?? code
+
+        if (responseCode !== HttpStatusCode.OK || typeof data !== 'boolean') {
+          reject(errorMessage || methodContent.requestErrorMessage)
+          return
+        }
+
         if (checkExist) {
           if (Boolean(data)) {
             resolve(true)
@@ -115,6 +134,7 @@ const ValidatorFormItem: React.FC<ValidatorFormItemMetaProps> = props => {
             if (publicConfig?.closeCheckSendUser) {
               setValidateStatus('validating')
               message.error(methodContent.delayFindErrorMessage)
+              reject()
             } else {
               reject(methodContent.checkExistErrorMessage)
             }
@@ -125,6 +145,7 @@ const ValidatorFormItem: React.FC<ValidatorFormItemMetaProps> = props => {
             if (publicConfig?.closeCheckSendUser) {
               setValidateStatus('validating')
               message.error(methodContent.delayFindErrorMessage)
+              reject()
             } else {
               reject(methodContent.checkRepeatErrorMessage)
             }
@@ -133,12 +154,24 @@ const ValidatorFormItem: React.FC<ValidatorFormItemMetaProps> = props => {
           }
         }
       })
+      .catch(error =>
+        reject(error?.message || methodContent.requestErrorMessage)
+      )
       .finally(() => {
         setValidateStatus(undefined)
       })
   }
 
-  const checkRepeatFn = useCheckRepeat(checkRepeatRet)
+  const checkRepeatFn = useCheckRepeat(
+    checkRepeatRet,
+    JSON.stringify([
+      publicConfig.userPoolId,
+      method,
+      areaCode,
+      checkExist,
+      checkRepeat
+    ])
+  )
 
   const formatRules = useMemo<Rule>(() => {
     if (checkInternationalSms) {
@@ -193,14 +226,17 @@ const ValidatorFormItem: React.FC<ValidatorFormItemMetaProps> = props => {
     checkRepeatFn
   ])
   return (
-    <Form.Item
-      validateFirst={true}
-      validateTrigger={['onBlur', 'onChange']}
-      rules={[...rules, ...(formItemProps?.rules ?? [])]}
-      name={name ?? method}
-      validateStatus={validateStatus}
-      {...formItemProps}
-    />
+    <>
+      <Form.Item
+        validateFirst={true}
+        validateTrigger={['onBlur', 'onChange']}
+        rules={[...rules, ...(formItemProps?.rules ?? [])]}
+        name={name ?? method}
+        validateStatus={validateStatus}
+        {...formItemProps}
+      />
+      {captchaField}
+    </>
   )
 }
 export const EmailFormItem: React.FC<ValidatorFormItemProps> = props => (
