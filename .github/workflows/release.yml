@@ -70,6 +70,8 @@ jobs:
           test "$(node -p "require('./packages/guard-core-v4/package.json').version")" = "$NORMALIZED_VERSION"
 
       - name: build core
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: |
           npm run build:core
           npm run transfer-packages
