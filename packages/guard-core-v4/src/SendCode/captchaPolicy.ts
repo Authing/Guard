@@ -1,13 +1,14 @@
 import { ApplicationConfig } from '../Type/application'
 
-// Sending codes and finding users consume separate captchas. When the new
-// policy is enabled, move existing send-code challenges into the same inline verification queue.
+// Without find captcha, SMS uses the form's existing captcha field.
+// Email verification always follows its own scene policy.
 export const needsSendCodeCaptcha = (
   config: ApplicationConfig,
   channel: 'phone' | 'email',
   scene: string
 ): boolean => {
-  if (!config.enableUserExistenceCheckCaptcha) return false
+  if (channel === 'phone' && !config.enableUserExistenceCheckCaptcha)
+    return false
   const policy =
     channel === 'phone'
       ? (

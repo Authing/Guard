@@ -52,8 +52,9 @@ export const SendCodeByEmail: React.FC<SendCodeByEmailProps> = props => {
   const captchaRequired = needsSendCodeCaptcha(publicConfig, 'email', scene)
   const { runWithCaptcha, captchaField } = useCaptchaRequest(
     captchaRequired &&
-      Boolean(config.autoRegister) &&
-      scene === EmailScene.LOGIN_VERIFY_CODE
+      (!publicConfig.enableUserExistenceCheckCaptcha ||
+        (Boolean(config.autoRegister) &&
+          scene === EmailScene.LOGIN_VERIFY_CODE))
   )
   const events = useGuardEvents()
   const authClient = useGuardAuthClient()
